@@ -1,0 +1,1377 @@
+{
+  "name": "AI Sales KP Generator (Zoho CRM)",
+  "nodes": [
+    {
+      "parameters": {
+        "multipleMethods": false,
+        "httpMethod": "POST",
+        "path": "kp-generate",
+        "authentication": "none",
+        "responseMode": "responseNode",
+        "webhookNotice": "",
+        "options": {}
+      },
+      "id": "3dfd8208-0a27-4d60-b027-f3aa1ec61d54",
+      "name": "Webhook - Створити КП",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        -224
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "lead",
+        "operation": "get",
+        "leadId": "={{ $json.body?.lead_id ?? $json.query?.lead_id }}"
+      },
+      "id": "5ae196d3-83c5-46e3-bee2-69cb35baa550",
+      "name": "Zoho CRM - Отримати лід",
+      "type": "n8n-nodes-base.zohoCrm",
+      "typeVersion": 1,
+      "position": [
+        224,
+        -224
+      ],
+      "credentials": {
+        "zohoOAuth2Api": {
+          "id": "",
+          "name": "Zoho account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const raw = $input.first().json;\nconst l = (raw.data && raw.data[0]) ? raw.data[0] : raw;\nconst clean = v => (v === undefined || v === null) ? '' : String(v);\nconst lead = {\n  lead_id: clean(l.id),\n  name: [l.First_Name, l.Last_Name].filter(Boolean).join(' '),\n  designation: clean(l.Designation),\n  company: clean(l.Company),\n  email: clean(l.Email),\n  industry: clean(l.Industry),\n  employees: clean(l.No_of_Employees),\n  city: clean(l.City),\n  description: clean(l.Description),\n  ai_summary: clean(l.AI_Summary),\n  ai_context: clean(l.AI_Context),\n  ai_objections: clean(l.AI_Objections),\n  ai_next_action: clean(l.AI_Next_Action)\n};\nconst casesQuery = [\n  lead.industry ? 'Галузь: ' + lead.industry : '',\n  lead.employees ? 'Розмір: ' + lead.employees + ' співробітників' : '',\n  lead.description ? 'Проблема: ' + lead.description : '',\n  lead.ai_summary,\n  lead.ai_context\n].filter(Boolean).join('\\n');\nconst objectionsQuery = lead.ai_objections || 'Дорого, треба подумати, немає часу';\nreturn [{ json: { ...lead, casesQuery, objectionsQuery } }];",
+        "notice": ""
+      },
+      "id": "01c85fff-66fd-45a4-87fb-92cd786bb725",
+      "name": "Code - Підготовка запиту",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        -224
+      ]
+    },
+    {
+      "parameters": {
+        "ragStarterCallout": "",
+        "mode": "load",
+        "qdrantCollection": {
+          "__rl": true,
+          "mode": "id",
+          "value": "cases"
+        },
+        "prompt": "={{ $json.casesQuery }}",
+        "topK": 3,
+        "includeDocumentMetadata": true,
+        "useReranker": false,
+        "options": {}
+      },
+      "id": "988ab538-ae20-4f78-9c8a-039ef911e41d",
+      "name": "Qdrant - Пошук кейсів",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.3,
+      "position": [
+        672,
+        -352
+      ],
+      "credentials": {
+        "qdrantApi": {
+          "id": "",
+          "name": "Qdrant account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "notice": "",
+        "model": "text-embedding-3-small",
+        "options": {}
+      },
+      "id": "8af68702-e859-404f-84dc-80852fa36d9d",
+      "name": "OpenAI Embedding - Кейси",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        704,
+        -160
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 2
+      },
+      "id": "6866c6cd-16ab-46b3-9302-fa52b51462f6",
+      "name": "Merge - Контекст",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        960,
+        -416
+      ]
+    },
+    {
+      "parameters": {
+        "ragStarterCallout": "",
+        "mode": "load",
+        "qdrantCollection": {
+          "__rl": true,
+          "mode": "id",
+          "value": "objections"
+        },
+        "prompt": "={{ $json.objectionsQuery }}",
+        "topK": 3,
+        "includeDocumentMetadata": true,
+        "useReranker": false,
+        "options": {}
+      },
+      "id": "393d71f2-36a0-41f2-972a-50cdbab38624",
+      "name": "Qdrant - Пошук заперечень",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.3,
+      "position": [
+        688,
+        -784
+      ],
+      "credentials": {
+        "qdrantApi": {
+          "id": "",
+          "name": "Qdrant account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "notice": "",
+        "model": "text-embedding-3-small",
+        "options": {}
+      },
+      "id": "0b37a095-40ec-4fcd-9180-3e4727d4c256",
+      "name": "OpenAI Embedding - Заперечення",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        704,
+        -576
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const lead = $('Code - Підготовка запиту').first().json;\nconst cases = $('Qdrant - Пошук кейсів').all().map((i, n) => 'Кейс ' + (n + 1) + ':\\n' + i.json.document.pageContent).join('\\n\\n');\nconst objections = $('Qdrant - Пошук заперечень').all().map((i, n) => 'Заперечення ' + (n + 1) + ':\\n' + i.json.document.pageContent).join('\\n\\n');\nconst leadBlock = [\n  'Компанія: ' + lead.company,\n  'Контакт: ' + lead.name + (lead.designation ? ' (' + lead.designation + ')' : ''),\n  'Місто: ' + lead.city,\n  'Галузь: ' + lead.industry,\n  'Кількість співробітників: ' + lead.employees,\n  'Опис запиту: ' + lead.description,\n  'Резюме дзвінків (AI): ' + lead.ai_summary,\n  'Контекст клієнта (AI): ' + lead.ai_context,\n  'Озвучені заперечення: ' + lead.ai_objections,\n  'Домовлений наступний крок: ' + lead.ai_next_action\n].filter(s => !s.endsWith(': ')).join('\\n');\nreturn [{ json: { lead, leadBlock, cases, objections } }];",
+        "notice": ""
+      },
+      "id": "4f9710ff-33b9-44d5-9ffb-464b5d33ef64",
+      "name": "Code - Збір контексту",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1184,
+        -416
+      ]
+    },
+    {
+      "parameters": {
+        "notice": "",
+        "promptType": "define",
+        "text": "=ДАНІ ЛІДА:\n{{ $json.leadBlock }}\n\nСХОЖІ КЕЙСИ З НАШОЇ БАЗИ:\n{{ $json.cases }}\n\nЯК ВІДПРАЦЬОВУВАТИ ЙОГО ЗАПЕРЕЧЕННЯ:\n{{ $json.objections }}\n\nНапиши комерційну пропозицію для цього клієнта.",
+        "hasOutputParser": false,
+        "needsFallback": false,
+        "messages": {
+          "messageValues": [
+            {
+              "type": "SystemMessagePromptTemplate",
+              "message": "=Ти досвідчений B2B-копірайтер агенції AI-автоматизації (n8n, AI-агенти, інтеграції з CRM). Пишеш комерційні пропозиції українською мовою.\n\nСтруктура КП:\n1. Заголовок: Комерційна пропозиція для <компанія>\n2. Ваша ситуація: 2-3 речення про проблему клієнта його словами\n3. Що ми пропонуємо: конкретне рішення, 3-5 пунктів\n4. Результати, яких можна очікувати: спираючись на схожі кейси, з цифрами з кейсів\n5. Як ми працюємо: етапи і орієнтовні терміни\n6. Наступний крок: один чіткий заклик до дії\n\nПравила:\n- Використовуй лише цифри з наданих кейсів, нічого не вигадуй.\n- Заздалегідь закрий озвучені заперечення клієнта аргументами з бази заперечень, але не згадуй слово «заперечення».\n- Не залишай плейсхолдерів у фігурних дужках.\n- Пиши простим текстом без Markdown (без #, ** та таблиць); пункти позначай тире.\n- Обсяг: до 450 слів."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "f6675ad7-7ad2-445c-aed9-03bdc17bc328",
+      "name": "AI - Генерація КП",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1408,
+        -416
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "document",
+        "operation": "create",
+        "driveId": "myDrive",
+        "folderId": "YOUR_ID",
+        "title": "=КП — {{ $('Code - Збір контексту').item.json.lead.company }} — {{ $now.toFormat('dd.MM.yyyy') }}"
+      },
+      "id": "a3e509ee-9e20-4882-bf0a-ddba3d385403",
+      "name": "Google Docs - Створити документ",
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        1664,
+        -416
+      ],
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "",
+          "name": "Google Docs account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "document",
+        "operation": "update",
+        "documentURL": "={{ $json.id }}",
+        "simple": true,
+        "actionsUi": {
+          "actionFields": [
+            {
+              "object": "text",
+              "action": "insert",
+              "insertSegment": "body",
+              "locationChoice": "endOfSegmentLocation",
+              "text": "={{ $('AI - Генерація КП').item.json.text }}"
+            }
+          ]
+        },
+        "updateFields": {}
+      },
+      "id": "6fda3b24-ab33-4565-917a-bb4353dadec4",
+      "name": "Google Docs - Вставити текст",
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        1888,
+        -416
+      ],
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "",
+          "name": "Google Docs account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_VALUE",
+        "text": "=📄 <b>Нове КП готове до перевірки</b>\n\nКомпанія: {{ $('Code - Збір контексту').item.json.lead.company }}\nКонтакт: {{ $('Code - Збір контексту').item.json.lead.name }}\nEmail: {{ $('Code - Збір контексту').item.json.lead.email }}\n\n🔗 <a href=\"https://docs.google.com/document/d/{{ $('Google Docs - Створити документ').item.json.id }}/edit\">Відкрити КП</a>\n\nLead ID: <code>{{ $('Code - Збір контексту').item.json.lead.lead_id }}</code>\nDoc ID: <code>{{ $('Google Docs - Створити документ').item.json.id }}</code>",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✅ Відправити клієнту",
+                    "additionalFields": {
+                      "callback_data": "kp_approve"
+                    }
+                  },
+                  {
+                    "text": "❌ Відхилити",
+                    "additionalFields": {
+                      "callback_data": "kp_reject"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "da5aa00b-ac86-42aa-b3f9-e5c08fb821cb",
+      "name": "Telegram - Повідомлення менеджеру",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2320,
+        -416
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "KP Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "enableResponseOutput": false,
+        "generalNotice": "",
+        "respondWith": "json",
+        "webhookNotice": "",
+        "responseBody": "={{ JSON.stringify({ status: 'ok', lead_id: $('Code - Збір контексту').item.json.lead.lead_id, doc_url: 'https://docs.google.com/document/d/' + $('Google Docs - Створити документ').item.json.id + '/edit' }) }}",
+        "options": {}
+      },
+      "id": "2f72de34-df94-4cf5-9194-5fddb2d247d6",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2544,
+        -416
+      ]
+    },
+    {
+      "parameters": {
+        "telegramTriggerNotice": "",
+        "updates": [
+          "message",
+          "callback_query"
+        ],
+        "attachmentNotice": "",
+        "additionalFields": {
+          "userIds": "YOUR_TELEGRAM_USER_ID"
+        }
+      },
+      "id": "77f715f8-21ce-46bf-bf5e-2a4b0401f166",
+      "name": "Telegram Trigger - KP Bot",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        -288,
+        512
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "KP Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "javaScript",
+        "jsCode": "const cq = $json.callback_query;\nconst text = cq.message?.text || '';\nconst leadId = (text.match(/Lead ID:\\s*(\\S+)/) || [])[1] || '';\nconst docId = (text.match(/Doc ID:\\s*(\\S+)/) || [])[1] || '';\nconst company = (text.match(/Компанія:\\s*(.+)/) || [])[1] || '';\nreturn { json: { action: cq.data, queryId: cq.id, chatId: String(cq.message.chat.id), messageId: cq.message.message_id, leadId, docId, company } };",
+        "notice": ""
+      },
+      "id": "1adef9f9-ada8-463b-8cf5-7a70f126be8a",
+      "name": "Code - Розбір відповіді",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        304,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "kp_approve",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "12c462f6-2cbe-4976-8fd0-c417e1222205",
+      "name": "IF - Підтверджено?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        528,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "operation": "answerQuery",
+        "queryId": "={{ $json.queryId }}",
+        "additionalFields": {
+          "text": "Відправляю КП клієнту…"
+        }
+      },
+      "id": "f616f42f-0205-4178-ad3d-8b06b593da52",
+      "name": "Telegram - Відповідь на кнопку ✅",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        752,
+        256
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "KP Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "lead",
+        "operation": "get",
+        "leadId": "={{ $('Code - Розбір відповіді').item.json.leadId }}"
+      },
+      "id": "f65e53db-fb14-4f18-8b78-fbe49353d370",
+      "name": "Zoho CRM - Дані для email",
+      "type": "n8n-nodes-base.zohoCrm",
+      "typeVersion": 1,
+      "position": [
+        960,
+        256
+      ],
+      "credentials": {
+        "zohoOAuth2Api": {
+          "id": "",
+          "name": "Zoho account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "file",
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Code - Розбір відповіді').item.json.docId }}"
+        },
+        "options": {
+          "googleFileConversion": {
+            "conversion": {
+              "docsToFormat": "application/pdf",
+              "drawingsToFormat": "image/jpeg",
+              "slidesToFormat": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+              "sheetsToFormat": "text/csv"
+            }
+          },
+          "fileName": "=KP_{{ $json.data[0].Company }}.pdf"
+        }
+      },
+      "id": "7b1516f7-be1e-4701-9baf-a21231a56a31",
+      "name": "Google Drive - КП у PDF",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1184,
+        256
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Zoho CRM - Дані для email').item.json.data[0].Email }}",
+        "subject": "=Комерційна пропозиція для {{ $('Zoho CRM - Дані для email').item.json.data[0].Company }}",
+        "emailType": "html",
+        "message": "=<p>Добрий день, {{ $('Zoho CRM - Дані для email').item.json.data[0].First_Name || '' }}!</p><p>Дякую за розмову. Як і домовлялись, надсилаю комерційну пропозицію щодо автоматизації для {{ $('Zoho CRM - Дані для email').item.json.data[0].Company }} у вкладенні.</p><p>Буду радий відповісти на запитання та обговорити деталі на короткому дзвінку.</p><p>З повагою,<br>Григорій Гутковський</p>",
+        "options": {
+          "appendAttribution": false,
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {
+                "property": "data"
+              }
+            ]
+          }
+        }
+      },
+      "id": "2b848b04-6c64-445f-99bb-16904d93dded",
+      "name": "Gmail - Відправити КП клієнту",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1408,
+        256
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "lead",
+        "operation": "update",
+        "leadId": "={{ $('Code - Розбір відповіді').item.json.leadId }}",
+        "updateFields": {
+          "customFields": {
+            "customFields": [
+              {
+                "fieldId": "AI_Next_Action",
+                "value": "=КП відправлено {{ $now.toFormat('dd.MM.yyyy') }}. Фоллоу-ап через 2 дні."
+              }
+            ]
+          },
+          "Lead_Status": "Offer Sent"
+        }
+      },
+      "id": "d3d0dc2f-5238-4737-a6d6-ae7752e0b240",
+      "name": "Zoho CRM - Статус КП відправлено",
+      "type": "n8n-nodes-base.zohoCrm",
+      "typeVersion": 1,
+      "position": [
+        1632,
+        256
+      ],
+      "credentials": {
+        "zohoOAuth2Api": {
+          "id": "",
+          "name": "Zoho account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $('Code - Розбір відповіді').item.json.chatId }}",
+        "text": "=✅ КП для <b>{{ $('Zoho CRM - Дані для email').item.json.data[0].Company }}</b> відправлено на {{ $('Zoho CRM - Дані для email').item.json.data[0].Email }}. Статус у Zoho оновлено.",
+        "replyMarkup": "none",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "reply_to_message_id": "={{ $('Code - Розбір відповіді').item.json.messageId }}"
+        }
+      },
+      "id": "31fbb1d2-1ed4-47d1-a0e3-02dba21916ba",
+      "name": "Telegram - КП відправлено",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1840,
+        256
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "KP Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "operation": "answerQuery",
+        "queryId": "={{ $json.queryId }}",
+        "additionalFields": {
+          "text": "КП відхилено"
+        }
+      },
+      "id": "60276361-0c7d-4b25-bb5f-08e385a18f8c",
+      "name": "Telegram - Відповідь на кнопку ❌",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        752,
+        480
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "KP Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $('Code - Розбір відповіді').item.json.chatId }}",
+        "text": "=❌ КП для <b>{{ $('Code - Розбір відповіді').item.json.company }}</b> відхилено. Документ лишився в папці «Комерційні пропозиції»: можна відредагувати й надіслати вручну.",
+        "replyMarkup": "none",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "reply_to_message_id": "={{ $('Code - Розбір відповіді').item.json.messageId }}"
+        }
+      },
+      "id": "f3d8abcd-504e-4829-9a7b-a7aed33844f5",
+      "name": "Telegram - КП відхилено",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        960,
+        480
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "KP Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## 1. Генерація КП\nZoho (кнопка / workflow rule) → POST /webhook/kp-generate з {\"lead_id\": \"...\"}\nЛід → пошук схожих кейсів і заперечень у Qdrant (OpenAI embeddings, як в ingestion) → Claude пише КП → Google Doc у папці «Комерційні пропозиції» → Telegram з кнопками",
+        "height": 200,
+        "width": 620,
+        "color": 4
+      },
+      "id": "42bc0135-e6e6-4149-abab-00b349ef6c58",
+      "name": "Sticky Note 24d8405f",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -48,
+        -944
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Підтвердження менеджером (human-in-the-loop)\n✅ → PDF з Google Doc → Gmail клієнту → статус у Zoho → Telegram\n❌ → повідомлення, документ лишається для ручного редагування",
+        "height": 160,
+        "width": 620,
+        "color": 5
+      },
+      "id": "20ce0df4-8817-42a6-8bf6-eec9393c14c3",
+      "name": "Sticky Note db8066c8",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -336,
+        832
+      ]
+    },
+    {
+      "parameters": {
+        "notice": "",
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        },
+        "responsesApiEnabled": true,
+        "builtInTools": {},
+        "options": {
+          "reasoningEffort": "low",
+          "timeout": 120000
+        }
+      },
+      "id": "49f7d9a4-52d0-4818-aeab-e11dbf71be76",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1408,
+        -208
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "lead",
+        "operation": "update",
+        "leadId": "={{ $('Code - Збір контексту').item.json.lead.lead_id }}",
+        "updateFields": {
+          "customFields": {
+            "customFields": [
+              {
+                "fieldId": "KP_Link",
+                "value": "=https://docs.google.com/document/d/{{ $('Google Docs - Створити документ').item.json.id }}/edit"
+              }
+            ]
+          }
+        }
+      },
+      "id": "9d05b6cd-4b4a-4415-95b7-db887e71951e",
+      "name": "Zoho CRM - Посилання на КП",
+      "type": "n8n-nodes-base.zohoCrm",
+      "typeVersion": 1,
+      "position": [
+        2112,
+        -224
+      ],
+      "credentials": {
+        "zohoOAuth2Api": {
+          "id": "",
+          "name": "Zoho account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.callback_query?.data ?? '' }}",
+                    "operator": {
+                      "operation": "notEmpty",
+                      "singleValue": true,
+                      "type": "string"
+                    },
+                    "rightValue": ""
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                }
+              },
+              "renameOutput": true,
+              "outputKey": "Кнопка КП"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.message?.text ?? '' }}",
+                    "operator": {
+                      "operation": "startsWith",
+                      "type": "string"
+                    },
+                    "rightValue": "/"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                }
+              },
+              "renameOutput": true,
+              "outputKey": "Команда"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.message?.text ?? '' }}",
+                    "operator": {
+                      "operation": "notEmpty",
+                      "singleValue": true,
+                      "type": "string"
+                    },
+                    "rightValue": ""
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                }
+              },
+              "renameOutput": true,
+              "outputKey": "Заперечення"
+            }
+          ]
+        },
+        "looseTypeValidation": false,
+        "options": {}
+      },
+      "id": "5bfe8ee5-ff57-4c26-a6a3-b470265a9bf1",
+      "name": "Switch - Тип події",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -16,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $json.message.chat.id }}",
+        "text": "👋 <b>Привіт! Я AI-асистент відділу продажів.</b>\n\n<b>Що я вмію:</b>\n💬 Напиши мені заперечення клієнта своїми словами, наприклад «клієнт каже, що дорого» або «хоче подумати», і я дам готову відповідь та наступний крок з нашої бази.\n📄 Коли в Zoho лід переходить у статус Commercial Offer, я надсилаю готове КП з кнопками ✅ / ❌.\n\n/help — показати це повідомлення",
+        "replyMarkup": "none",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "ffb2439d-4fcd-4256-8cc2-962409c8cbea",
+      "name": "Telegram - Привітання",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        752,
+        752
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "KP Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "ragStarterCallout": "",
+        "mode": "load",
+        "qdrantCollection": {
+          "__rl": true,
+          "mode": "id",
+          "value": "objections"
+        },
+        "prompt": "={{ $json.message.text }}",
+        "topK": 3,
+        "includeDocumentMetadata": true,
+        "useReranker": false,
+        "options": {}
+      },
+      "id": "e609d9d8-42d0-44ce-9d28-b603350547b8",
+      "name": "Qdrant - Заперечення менеджера",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.3,
+      "position": [
+        752,
+        944
+      ],
+      "credentials": {
+        "qdrantApi": {
+          "id": "",
+          "name": "Qdrant account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "notice": "",
+        "model": "text-embedding-3-small",
+        "options": {}
+      },
+      "id": "54d0cde8-5380-4938-bdbb-99657c2d4106",
+      "name": "OpenAI Embedding - Менеджер",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        752,
+        1152
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const msg = $('Telegram Trigger - KP Bot').first().json.message;\nconst found = $input.all()\n  .filter(i => i.json.document)\n  .map((i, n) => 'Варіант ' + (n + 1) + ' (схожість ' + Math.round((i.json.score || 0) * 100) + '%):\\n' + i.json.document.pageContent)\n  .join('\\n\\n');\nreturn [{ json: { question: msg.text, chatId: msg.chat.id, messageId: msg.message_id, context: found || 'У базі нічого схожого не знайдено.' } }];",
+        "notice": ""
+      },
+      "id": "6bfd5f14-b666-4579-92e2-7bd098e6ff3e",
+      "name": "Code - Промпт",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        992,
+        944
+      ]
+    },
+    {
+      "parameters": {
+        "notice": "",
+        "promptType": "define",
+        "text": "=ЗАПЕРЕЧЕННЯ КЛІЄНТА (словами менеджера):\n{{ $json.question }}\n\nРЕЛЕВАНТНІ СЦЕНАРІЇ З НАШОЇ БАЗИ:\n{{ $json.context }}",
+        "hasOutputParser": false,
+        "needsFallback": false,
+        "messages": {
+          "messageValues": [
+            {
+              "type": "SystemMessagePromptTemplate",
+              "message": "Ти сейлз-коуч агенції AI-автоматизації. Менеджер пише тобі заперечення клієнта, а ти даєш йому готову відповідь українською, спираючись на сценарії з бази.\n\nФормат відповіді:\nТип заперечення: <коротко>\nСтратегія: <1 речення>\nЩо сказати клієнту: <2-4 речення готового тексту, без плейсхолдерів у фігурних дужках; якщо потрібна конкретика, пиши у квадратних дужках, що підставити>\nНаступний крок: <1 дія>\n\nПравила: простий текст без Markdown; не вигадуй цифр, яких немає в базі; якщо повідомлення не схоже на заперечення клієнта, коротко попроси написати заперечення або /help."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "a3428721-818d-4f25-b834-9f9d8d7bc1fc",
+      "name": "AI - Відповідь на заперечення",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1200,
+        944
+      ]
+    },
+    {
+      "parameters": {
+        "notice": "",
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        },
+        "responsesApiEnabled": true,
+        "builtInTools": {},
+        "options": {
+          "reasoningEffort": "low",
+          "timeout": 120000
+        }
+      },
+      "id": "476fd0dd-76d6-40b1-a976-13992885e2b1",
+      "name": "OpenAI Chat Model - Коуч",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1200,
+        1152
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $('Code - Промпт').item.json.chatId }}",
+        "text": "={{ $json.text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+        "replyMarkup": "none",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "reply_to_message_id": "={{ $('Code - Промпт').item.json.messageId }}"
+        }
+      },
+      "id": "80d51883-8857-4ca2-bb6f-c68a0a973034",
+      "name": "Telegram - Відповідь менеджеру",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1488,
+        944
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "KP Bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook - Створити КП": {
+      "main": [
+        [
+          {
+            "node": "Zoho CRM - Отримати лід",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zoho CRM - Отримати лід": {
+      "main": [
+        [
+          {
+            "node": "Code - Підготовка запиту",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Підготовка запиту": {
+      "main": [
+        [
+          {
+            "node": "Qdrant - Пошук кейсів",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Qdrant - Пошук заперечень",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qdrant - Пошук кейсів": {
+      "main": [
+        [
+          {
+            "node": "Merge - Контекст",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Embedding - Кейси": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Qdrant - Пошук кейсів",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge - Контекст": {
+      "main": [
+        [
+          {
+            "node": "Code - Збір контексту",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qdrant - Пошук заперечень": {
+      "main": [
+        [
+          {
+            "node": "Merge - Контекст",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "OpenAI Embedding - Заперечення": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Qdrant - Пошук заперечень",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Збір контексту": {
+      "main": [
+        [
+          {
+            "node": "AI - Генерація КП",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Docs - Створити документ": {
+      "main": [
+        [
+          {
+            "node": "Google Docs - Вставити текст",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - Повідомлення менеджеру": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Розбір відповіді": {
+      "main": [
+        [
+          {
+            "node": "IF - Підтверджено?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Підтверджено?": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Відповідь на кнопку ✅",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram - Відповідь на кнопку ❌",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - Відповідь на кнопку ✅": {
+      "main": [
+        [
+          {
+            "node": "Zoho CRM - Дані для email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zoho CRM - Дані для email": {
+      "main": [
+        [
+          {
+            "node": "Google Drive - КП у PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Drive - КП у PDF": {
+      "main": [
+        [
+          {
+            "node": "Gmail - Відправити КП клієнту",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail - Відправити КП клієнту": {
+      "main": [
+        [
+          {
+            "node": "Zoho CRM - Статус КП відправлено",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zoho CRM - Статус КП відправлено": {
+      "main": [
+        [
+          {
+            "node": "Telegram - КП відправлено",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - Відповідь на кнопку ❌": {
+      "main": [
+        [
+          {
+            "node": "Telegram - КП відхилено",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI - Генерація КП",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI - Генерація КП": {
+      "main": [
+        [
+          {
+            "node": "Google Docs - Створити документ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Docs - Вставити текст": {
+      "main": [
+        [
+          {
+            "node": "Zoho CRM - Посилання на КП",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zoho CRM - Посилання на КП": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Повідомлення менеджеру",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Trigger - KP Bot": {
+      "main": [
+        [
+          {
+            "node": "Switch - Тип події",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch - Тип події": {
+      "main": [
+        [
+          {
+            "node": "Code - Розбір відповіді",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram - Привітання",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Qdrant - Заперечення менеджера",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Embedding - Менеджер": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Qdrant - Заперечення менеджера",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qdrant - Заперечення менеджера": {
+      "main": [
+        [
+          {
+            "node": "Code - Промпт",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Промпт": {
+      "main": [
+        [
+          {
+            "node": "AI - Відповідь на заперечення",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model - Коуч": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI - Відповідь на заперечення",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI - Відповідь на заперечення": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Відповідь менеджеру",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
