@@ -1,0 +1,592 @@
+{
+  "name": "RAG Ingestion — Objections & Cases",
+  "nodes": [
+    {
+      "parameters": {
+        "notice": ""
+      },
+      "id": "a5f9f1c0-be78-430e-93c7-9d3c444a9ec3",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -192,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "curlImport": "",
+        "method": "DELETE",
+        "url": "https://YOUR_QDRANT_URL:6333/collections/objections",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "qdrantApi",
+        "provideSslCertificates": false,
+        "sendQuery": false,
+        "sendHeaders": false,
+        "sendBody": false,
+        "options": {},
+        "infoMessage": ""
+      },
+      "id": "948574c9-5eed-402e-93a8-2c854050e1df",
+      "name": "Delete Collection — Заперечення",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        272,
+        208
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "qdrantApi": {
+          "id": "",
+          "name": "Qdrant account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Objections"
+        },
+        "filtersUI": {},
+        "combineFilters": "AND",
+        "options": {}
+      },
+      "id": "ba8743f7-489c-443b-ad6d-df8f57ca5c9a",
+      "name": "Sheets — Заперечення",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        528,
+        208
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "return $input.all()\n  .filter(i => i.json.objection_text)\n  .map(i => {\n    const r = i.json;\n    const text = [\n      'Заперечення: ' + r.objection_text,\n      'Тип: ' + r.objection_type,\n      'Сценарій: ' + r.scenario_name,\n      'Стратегія: ' + r.strategy,\n      'Відповідь: ' + r.response_template,\n      'Наступний крок: ' + r.follow_up_action,\n      'Теги: ' + r.context_tags\n    ].join('\\n');\n    return { json: {\n      text,\n      id: String(r.id),\n      objection_type: r.objection_type,\n      frequency_percent: r.frequency_percent,\n      is_real_objection: String(r.is_real_objection),\n      industry: r.industry\n    } };\n  });",
+        "notice": ""
+      },
+      "id": "be6c1800-ae74-4540-950f-d83a4c6ed13a",
+      "name": "Підготовка заперечень",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        784,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "ragStarterCallout": "",
+        "mode": "insert",
+        "qdrantCollection": {
+          "__rl": true,
+          "mode": "id",
+          "value": "objections"
+        },
+        "embeddingBatchSize": 200,
+        "options": {}
+      },
+      "id": "ff97135c-dc32-4fda-ab14-912ab5188c4f",
+      "name": "Qdrant — Заперечення",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.3,
+      "position": [
+        1040,
+        208
+      ],
+      "credentials": {
+        "qdrantApi": {
+          "id": "",
+          "name": "Qdrant account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "notice": "",
+        "dataType": "json",
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $json.text }}",
+        "textSplittingMode": "custom",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "source",
+                "value": "objections"
+              },
+              {
+                "name": "id",
+                "value": "={{ $json.id }}"
+              },
+              {
+                "name": "objection_type",
+                "value": "={{ $json.objection_type }}"
+              },
+              {
+                "name": "frequency_percent",
+                "value": "={{ $json.frequency_percent }}"
+              },
+              {
+                "name": "is_real_objection",
+                "value": "={{ $json.is_real_objection }}"
+              },
+              {
+                "name": "industry",
+                "value": "={{ $json.industry }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "d89f8088-e38b-4f00-88ff-8304c3a1df68",
+      "name": "Data Loader — Заперечення",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        1376,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "notice": "",
+        "chunkSize": 2000,
+        "chunkOverlap": 0,
+        "options": {}
+      },
+      "id": "adf5dc51-b1fb-4829-95d7-48ee9574e5d4",
+      "name": "Text Splitter — Заперечення",
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        1312,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "curlImport": "",
+        "method": "DELETE",
+        "url": "https://YOUR_QDRANT_URL:6333/collections/cases",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "qdrantApi",
+        "provideSslCertificates": false,
+        "sendQuery": false,
+        "sendHeaders": false,
+        "sendBody": false,
+        "options": {},
+        "infoMessage": ""
+      },
+      "id": "1b840ed1-d243-4b74-a4e5-080c36e7946b",
+      "name": "Delete Collection — Кейси",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        272,
+        704
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "qdrantApi": {
+          "id": "",
+          "name": "Qdrant account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Cases"
+        },
+        "filtersUI": {},
+        "combineFilters": "AND",
+        "options": {}
+      },
+      "id": "42a247b6-8cdf-434f-8c84-df0b66d56b7a",
+      "name": "Sheets — Кейси",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        528,
+        704
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "return $input.all()\n  .filter(i => i.json.problem && i.json.status === 'active')\n  .map(i => {\n    const r = i.json;\n    const text = [\n      'Галузь: ' + r.industry,\n      'Розмір клієнта: ' + r.client_size,\n      'Проблема: ' + r.problem,\n      'Рішення: ' + r.solution,\n      'Результат: ' + r.result\n    ].join('\\n');\n    return { json: {\n      text,\n      id: String(r.id),\n      industry: r.industry,\n      client_size: r.client_size\n    } };\n  });",
+        "notice": ""
+      },
+      "id": "7eefa022-7dd5-4c4f-92d2-2c3f01925cf6",
+      "name": "Підготовка кейсів",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        784,
+        704
+      ]
+    },
+    {
+      "parameters": {
+        "ragStarterCallout": "",
+        "mode": "insert",
+        "qdrantCollection": {
+          "__rl": true,
+          "mode": "id",
+          "value": "cases"
+        },
+        "embeddingBatchSize": 200,
+        "options": {}
+      },
+      "id": "a11d5f23-690d-4ce9-8ffd-1fac5cfe0e0b",
+      "name": "Qdrant — Кейси",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.3,
+      "position": [
+        1040,
+        704
+      ],
+      "credentials": {
+        "qdrantApi": {
+          "id": "",
+          "name": "Qdrant account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "notice": "",
+        "dataType": "json",
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $json.text }}",
+        "textSplittingMode": "custom",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "source",
+                "value": "cases"
+              },
+              {
+                "name": "id",
+                "value": "={{ $json.id }}"
+              },
+              {
+                "name": "industry",
+                "value": "={{ $json.industry }}"
+              },
+              {
+                "name": "client_size",
+                "value": "={{ $json.client_size }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "30956944-430f-42f5-b179-d315437fb51d",
+      "name": "Data Loader — Кейси",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        880
+      ]
+    },
+    {
+      "parameters": {
+        "notice": "",
+        "chunkSize": 2000,
+        "chunkOverlap": 0,
+        "options": {}
+      },
+      "id": "bee43b20-eed5-4164-b610-66ba69303799",
+      "name": "Text Splitter — Кейси",
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        1392,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "notice": "",
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 3,
+              "triggerAtMinute": 0
+            }
+          ]
+        },
+        "skipDurableScheduler": false
+      },
+      "id": "df95fb33-fd79-4f84-b8d0-b7037f0083e7",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -592,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## RAG Ingestion: Objections_DB → Qdrant\n1. Delete Collection очищає колекцію (обидві гілки, щоб не було дублів)\n2. Sheets читає таблицю Objections / Cases\n3. Code збирає з рядка один текст + метадані\n4. Qdrant Insert: Gemini embeddings (gemini-embedding-001), 1 рядок = 1 чанк\n\nSchedule Trigger: щодня о 03:00",
+        "height": 260,
+        "width": 520,
+        "color": 4
+      },
+      "id": "2d4841e8-81b6-48d0-9e4b-2dc2ba018f89",
+      "name": "Sticky Note aae263d0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -48,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "notice": "",
+        "model": "text-embedding-3-small",
+        "options": {}
+      },
+      "id": "2d26caab-0e17-491e-bbb2-e062882cb673",
+      "name": "OpenAI Embedding — Заперечення",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        992,
+        432
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "notice": "",
+        "model": "text-embedding-3-small",
+        "options": {}
+      },
+      "id": "ae7b9a13-4feb-49e4-a039-4fdec1390022",
+      "name": "OpenAI Embedding — Кейси",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        992,
+        912
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": "OpenAI account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Delete Collection — Заперечення",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Delete Collection — Кейси",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Collection — Заперечення": {
+      "main": [
+        [
+          {
+            "node": "Sheets — Заперечення",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets — Заперечення": {
+      "main": [
+        [
+          {
+            "node": "Підготовка заперечень",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Підготовка заперечень": {
+      "main": [
+        [
+          {
+            "node": "Qdrant — Заперечення",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Loader — Заперечення": {
+      "ai_document": [
+        [
+          {
+            "node": "Qdrant — Заперечення",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text Splitter — Заперечення": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Data Loader — Заперечення",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Collection — Кейси": {
+      "main": [
+        [
+          {
+            "node": "Sheets — Кейси",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets — Кейси": {
+      "main": [
+        [
+          {
+            "node": "Підготовка кейсів",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Підготовка кейсів": {
+      "main": [
+        [
+          {
+            "node": "Qdrant — Кейси",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Loader — Кейси": {
+      "ai_document": [
+        [
+          {
+            "node": "Qdrant — Кейси",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text Splitter — Кейси": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Data Loader — Кейси",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Embedding — Заперечення": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Qdrant — Заперечення",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Embedding — Кейси": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Qdrant — Кейси",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
